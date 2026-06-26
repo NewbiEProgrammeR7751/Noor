@@ -1,12 +1,30 @@
 /**
- * Pre-build guard. For the CLIENT edition it verifies that the public key is
- * present, so you never accidentally ship a client build that can't verify
- * (or, worse, one missing its key). Run automatically by the dist scripts.
+ * Pre-build guard + runtime config writer.
+ *
+ *   node scripts/prep-build.js <edition> [buildType]
+ *     edition   : 'admin' | 'client'
+ *     buildType : 'demo'  | 'pro'     (default: 'pro')
+ *
+ * For the CLIENT edition it verifies the public key is present.
+ * For all editions it writes electron/buildConfig.js so the main
+ * process knows the BUILD_TYPE at runtime (Vite's define only
+ * reaches the renderer; the main process reads this file instead).
  */
 const fs = require('fs');
 const path = require('path');
 
-const edition = process.argv[2];
+const edition   = process.argv[2] || 'admin';
+const buildType = process.argv[3] || process.env.BUILD_TYPE || 'pro';
+
+// Write electron/buildConfig.js so main.js can read BUILD_TYPE.
+const configPath = path.join(__dirname, '..', 'electron', 'buildConfig.js');
+fs.writeFileSync(
+  configPath,
+  `'use strict';\nmodule.exports = { BUILD_TYPE: ${JSON.stringify(buildType)} };\n`,
+  'utf8'
+);
+console.log(`  ✓ buildConfig.js written — BUILD_TYPE=${buildType}`);
+
 if (edition === 'client') {
   const keyPath = path.join(__dirname, '..', 'vendor-keys', 'vendor_public_key.pem');
   if (!fs.existsSync(keyPath)) {

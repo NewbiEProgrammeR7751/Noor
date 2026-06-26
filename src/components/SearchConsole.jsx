@@ -15,7 +15,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, FileText, FolderOpen, ExternalLink, RefreshCw, Loader2, Database, Archive, Check, Package } from 'lucide-react';
+import { Search, FileText, FolderOpen, ExternalLink, RefreshCw, Loader2, Database, Archive, Check, Package, Lock } from 'lucide-react';
+
+// Compile-time constant injected by Vite define — tree-shaken per build.
+const IS_DEMO = __BUILD_TYPE__ === 'demo';
 import { useT } from '../i18n';
 
 const CATEGORY_ACCENT = {
@@ -87,6 +90,7 @@ export default function SearchConsole() {
   const [archivePct, setArchivePct] = useState(0);
   const [archiveMsg, setArchiveMsg] = useState('');
   const [moveMode, setMoveMode] = useState(false);
+  const [showProModal, setShowProModal] = useState(false);
 
   // Keyword Aggregation state
   const [aggregating, setAggregating] = useState(false);
@@ -238,14 +242,47 @@ export default function SearchConsole() {
               <input type="checkbox" checked={moveMode} onChange={(e) => setMoveMode(e.target.checked)} className="accent-amber-400" />
               {t('search.moveInstead')}
             </label>
-            <button
-              onClick={archive}
-              disabled={archiving}
-              className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-amber-900/30 transition disabled:opacity-50"
-            >
-              {archiving ? <Loader2 size={15} className="animate-spin" /> : archiveMsg ? <Check size={15} /> : <Archive size={15} />}
-              {archiving ? `${archivePct}%` : archiveMsg || t('search.archiveResults', { n: count.toLocaleString() })}
-            </button>
+            {IS_DEMO ? (
+              <button
+                onClick={() => setShowProModal(true)}
+                className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-amber-900/30 transition"
+              >
+                <Lock size={15} />
+                {t('search.archiveResults', { n: count.toLocaleString() })}
+              </button>
+            ) : (
+              <button
+                onClick={archive}
+                disabled={archiving}
+                className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-amber-900/30 transition disabled:opacity-50"
+              >
+                {archiving ? <Loader2 size={15} className="animate-spin" /> : archiveMsg ? <Check size={15} /> : <Archive size={15} />}
+                {archiving ? `${archivePct}%` : archiveMsg || t('search.archiveResults', { n: count.toLocaleString() })}
+              </button>
+            )}
+
+            {/* Pro upgrade modal — shown when demo user clicks the Smart Archive button */}
+            {showProModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setShowProModal(false)}>
+                <div className="mx-4 w-full max-w-sm rounded-2xl border border-amber-400/20 bg-[#0e0e12] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                  <div className="mb-4 flex justify-center">
+                    <div className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-400/10 ring-1 ring-amber-400/30">
+                      <Lock size={22} className="text-amber-400" />
+                    </div>
+                  </div>
+                  <h3 className="mb-2 text-center text-lg font-semibold text-zinc-100">Noor Pro Feature</h3>
+                  <p className="text-center text-sm leading-relaxed text-zinc-400">
+                    Automated Smart Archiving is exclusively available in Noor Pro. Upgrade to unlock bulk automated routing.
+                  </p>
+                  <button
+                    onClick={() => setShowProModal(false)}
+                    className="mt-5 w-full rounded-lg border border-white/10 bg-white/5 py-2 text-sm text-zinc-300 transition hover:bg-white/10"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </motion.div>
       )}

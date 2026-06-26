@@ -228,6 +228,11 @@ export default function App() {
             <div className="text-sm font-semibold tracking-wide">Noor</div>
             <div className="text-[11px] text-zinc-500">{t('app.suite')}</div>
           </div>
+          {window.noor?.edition === 'client' && (
+            <span className={`text-[10px] font-bold uppercase tracking-widest rounded-full border px-2 py-0.5 ${__BUILD_TYPE__ === 'demo' ? 'border-amber-400/30 bg-amber-400/10 text-amber-400' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-400'}`}>
+              {__BUILD_TYPE__ === 'demo' ? 'Demo' : 'Pro'}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' }}>

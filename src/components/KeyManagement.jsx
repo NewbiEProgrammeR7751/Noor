@@ -76,6 +76,8 @@ export default function KeyManagement() {
   }, []);
 
   // Individual vs Company(bulk) issuance.
+  const [licenseType, setLicenseType] = useState('pro'); // 'demo' | 'pro'
+
   const [mode, setMode] = useState('single'); // 'single' | 'batch'
   const [company, setCompany] = useState('');
   const [rawRows, setRawRows] = useState(''); // textarea: "HWID, label" per line
@@ -95,7 +97,7 @@ export default function KeyManagement() {
 
   const issue = async () => {
     setIssueError(''); setIssued(null);
-    const input = { hwid, clientName };
+    const input = { hwid, clientName, type: licenseType };
     if (expiryMode === 'days') input.days = Number(days);
     else if (expiryMode === 'date') input.expiry = date;
     else input.lifetime = true;
@@ -128,7 +130,7 @@ export default function KeyManagement() {
   const issueBatch = async () => {
     if (parsedRows.length === 0) return;
     setBatchBusy(true); setBatchResults(null); setBatchNote('');
-    const input = { company, rows: parsedRows };
+    const input = { company, rows: parsedRows, type: licenseType };
     if (expiryMode === 'days') input.days = Number(days);
     else if (expiryMode === 'date') input.expiry = date;
     else input.lifetime = true;
@@ -202,6 +204,19 @@ export default function KeyManagement() {
           <textarea dir="ltr" value={rawRows} onChange={(e) => setRawRows(e.target.value)} placeholder={`1F3B9A0C7D21EE45, Reception-PC\n9D22A1B4C5E6F708, Eng-04`} rows={5} className="w-full resize-none rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-amber-400/50" />
           <p className="mt-1 text-xs text-zinc-500">{t('lic.hwidListHint')} · <span className="text-amber-300">{t('lic.machinesParsed', { n: parsedRows.length })}</span></p>
           </>)}
+
+          <label className="mb-1 mt-4 block text-xs uppercase tracking-wider text-zinc-500">License Type</label>
+          <div className="flex rounded-lg border border-white/10 bg-black/30 p-1 text-xs">
+            {[['pro', 'Pro — Full Access'], ['demo', 'Demo — Limited (5-file sort, no archiving)']].map(([t_, lbl]) => (
+              <button
+                key={t_}
+                onClick={() => setLicenseType(t_)}
+                className={`flex-1 rounded-md px-3 py-1.5 text-left transition ${licenseType === t_ ? 'bg-amber-400 font-medium text-black' : 'text-zinc-400 hover:text-zinc-200'}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
 
           <label className="mb-1 mt-4 block text-xs uppercase tracking-wider text-zinc-500">{t('lic.validity')}</label>
           <div className="flex flex-wrap items-center gap-2">

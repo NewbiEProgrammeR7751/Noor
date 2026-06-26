@@ -2,3 +2,4 @@ node_modules/
 dist-exe/
 *.exe
 *.asar
+electron/buildConfig.js

@@ -29,6 +29,11 @@ const { resolveEdition, clientPublicKeyPath } = require('./edition');
 
 const EDITION = resolveEdition(); // 'admin' | 'client'
 
+// BUILD_TYPE is written by scripts/prep-build.js before each dist build.
+// Defaults to 'pro' in dev mode (file won't exist) and for admin builds.
+let BUILD_TYPE = 'pro';
+try { BUILD_TYPE = require('./buildConfig').BUILD_TYPE; } catch { /* dev/admin: full features */ }
+
 // --------------------------------------------------------------------------- //
 //  Long-lived singletons
 // --------------------------------------------------------------------------- //
@@ -155,6 +160,10 @@ ipcMain.handle('system:reveal-file', async (_evt, { path: filePath }) => {
 // ---- Smart Archiving: copy/move ALL files matching a search into a chosen
     // folder, auto-organised into category sub-folders. Streams 'archive-progress'.
     ipcMain.handle('archive:run', async (_evt, { query, mode = 'copy' }) => {
+      // Demo edition: Smart Archiving is a Pro-only feature (logic-level gate).
+      if (BUILD_TYPE === 'demo') {
+        return { ok: false, reason: 'pro_required', message: 'Automated Smart Archiving is exclusively available in Noor Pro. Upgrade to unlock bulk automated routing.' };
+      }
       if (!contentIndex) return { ok: false, reason: 'Index is not ready yet.' };
       const items = contentIndex.searchAllPaths(query);
       if (items.length === 0) return { ok: false, reason: 'No matching files to archive.' };
@@ -262,6 +271,8 @@ ipcMain.handle('sort:files', async (_evt, { files, destination, dryRun = false }
   if (sortInFlight) return { ok: false, reason: 'A sort is already running.' };
   if (!Array.isArray(files) || files.length === 0) return { ok: false, reason: 'No files provided.' };
   if (!destination) return { ok: false, reason: 'No destination folder specified.' };
+  // Demo edition: cap per-batch at 5 files (logic-level enforcement).
+  const filesToSort = BUILD_TYPE === 'demo' ? files.slice(0, 5) : files;
   sortInFlight = true;
   const categoryStats = {};
   let moved = 0, errors = 0;
@@ -269,9 +280,9 @@ ipcMain.handle('sort:files', async (_evt, { files, destination, dryRun = false }
   let lastTelemetry = 0;
   const TELEMETRY_INTERVAL_MS = 100;
   try {
-    const total = files.length;
+    const total = filesToSort.length;
     send('scan-count', { total });
-    for await (const ev of organizer.organizeFiles({ files, destination, dryRun })) {
+    for await (const ev of organizer.organizeFiles({ files: filesToSort, destination, dryRun })) {
       if (ev.type === 'moved') { moved += 1; categoryStats[ev.category] = (categoryStats[ev.category] || 0) + 1; }
       else if (ev.type === 'error') errors += 1;
       send('process-progress', {
@@ -375,11 +386,12 @@ function registerAdminLicensing() {
         hwid: input.hwid,
         expirySpec: { expiry: input.expiry, days: input.days, lifetime: input.lifetime },
         privateKeyPem: PRIVATE_KEY_PEM,
+        type: input.type || 'pro',
       });
       const record = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         clientName: input.clientName || '(unnamed client)',
-        hwid: payload.hwid, token, issued: payload.issued, expiry: payload.expiry,
+        hwid: payload.hwid, token, type: payload.type, issued: payload.issued, expiry: payload.expiry,
       };
       const ledger = await readLedger();
       ledger.unshift(record);
@@ -419,7 +431,7 @@ function registerAdminLicensing() {
       const results = [];
       for (const row of rows) {
         if (!row || !row.hwid) continue;
-        const { token, payload } = licensing.buildLicenseToken({ hwid: row.hwid, expirySpec, privateKeyPem: PRIVATE_KEY_PEM });
+        const { token, payload } = licensing.buildLicenseToken({ hwid: row.hwid, expirySpec, privateKeyPem: PRIVATE_KEY_PEM, type: input.type || 'pro' });
         const record = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           clientName: company || '(company)',
@@ -427,6 +439,7 @@ function registerAdminLicensing() {
           label: (row.label || '').trim(),
           hwid: payload.hwid,
           token,
+          type: payload.type,
           issued: payload.issued,
           expiry: payload.expiry,
           batchId,

@@ -43,6 +43,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -93,32 +94,57 @@ function normalizeHwid(hwid) {
 /**
  * Derive a stable Hardware ID for *this* machine.
  *
- * The Python original hashed `uuid.getnode()` (the primary MAC). We do the
- * equivalent here but harden it slightly: we hash the sorted set of all
- * non-internal, non-zero interface MACs plus the hostname, so a single NIC
- * being disabled doesn't silently change the id. Output shape is preserved:
- * the first 16 hex chars of a SHA-256, uppercased.
+ * Primary: motherboard UUID (wmic csproduct) + first disk serial number
+ * (wmic diskdrive). These are stable across reboots, NIC changes, and VPN
+ * adapters. Falls back to MAC-address + hostname fingerprint on non-Windows
+ * systems or if wmic is unavailable.
  *
- * NOTE: for a production fleet, prefer the `node-machine-id` package, which
- * reads the OS install GUID and is stabler than MAC addresses across docking
- * stations / USB NICs. Swap `collectMacs()` for `machineIdSync()` if you add
- * that dependency — the downstream format is unchanged.
+ * Result is cached in-process after the first call — both to avoid repeated
+ * wmic invocations (which take ~500 ms each) and to guarantee the same value
+ * is returned even if network interfaces change during a session.
+ *
+ * Output shape: first 16 hex chars of a SHA-256, uppercased (e.g. "1F3B9A0C7D21EE45").
  */
+let _cachedHwid = null;
+
 function getHardwareId() {
+  if (_cachedHwid) return _cachedHwid;
   try {
-    const ifaces = os.networkInterfaces();
-    const macs = [];
-    for (const name of Object.keys(ifaces)) {
-      for (const net of ifaces[name] || []) {
-        if (net.internal) continue;
-        if (!net.mac || net.mac === '00:00:00:00:00:00') continue;
-        macs.push(net.mac.toLowerCase());
+    const parts = [];
+
+    // 1. Motherboard UUID — most stable identifier on Windows.
+    try {
+      const out = execSync('wmic csproduct get uuid', { timeout: 4000, encoding: 'utf8', windowsHide: true });
+      const uuid = (out.split(/\r?\n/)[1] || '').trim();
+      if (uuid && uuid.length > 4 && uuid !== 'UUID') parts.push(uuid.toUpperCase());
+    } catch { /* wmic not available — VM or non-Windows */ }
+
+    // 2. Primary disk serial number — complements the board UUID.
+    try {
+      const out = execSync('wmic diskdrive get SerialNumber', { timeout: 4000, encoding: 'utf8', windowsHide: true });
+      const serials = out.split(/\r?\n/).slice(1).map((s) => s.trim()).filter((s) => s.length > 2);
+      if (serials.length > 0) parts.push(serials[0].toUpperCase());
+    } catch { /* ignore */ }
+
+    // 3. Fallback: sorted non-internal MACs + hostname (cross-platform).
+    if (parts.length === 0) {
+      const ifaces = os.networkInterfaces();
+      const macs = [];
+      for (const name of Object.keys(ifaces)) {
+        for (const net of ifaces[name] || []) {
+          if (net.internal) continue;
+          if (!net.mac || net.mac === '00:00:00:00:00:00') continue;
+          macs.push(net.mac.toLowerCase());
+        }
       }
+      macs.sort();
+      parts.push(`${macs.join('|')}::${os.hostname()}`);
     }
-    macs.sort();
-    const seed = `${macs.join('|')}::${os.hostname()}`;
+
+    const seed = parts.join('::');
     const digest = crypto.createHash('sha256').update(seed, 'utf8').digest('hex');
-    return digest.slice(0, 16).toUpperCase();
+    _cachedHwid = digest.slice(0, 16).toUpperCase();
+    return _cachedHwid;
   } catch (err) {
     // Fail to a recognisable sentinel rather than throwing — matches Python.
     return `ERR-${String(err.message || err).slice(0, 10)}`.toUpperCase();
@@ -190,11 +216,14 @@ function resolveExpiry({ lifetime, days, expiry } = {}) {
 
 /**
  * Build, sign, and encode a license token bound to `hwid`.
- * Returns the raw token string. Throws if the HWID is empty.
+ * `type` is 'demo' | 'pro' (default 'pro') and is embedded in the signed
+ * payload so the admin can track which tier was issued.
+ * Returns { token, payload }. Throws if the HWID is empty.
  */
-function buildLicenseToken({ hwid, expirySpec, privateKeyPem }) {
+function buildLicenseToken({ hwid, expirySpec, privateKeyPem, type = 'pro' }) {
   const boundHwid = normalizeHwid(hwid);
   if (!boundHwid) throw new Error('Hardware ID must not be empty.');
+  const licenseType = (type === 'demo' || type === 'pro') ? type : 'pro';
 
   const issued = (() => {
     const now = new Date();
@@ -208,6 +237,7 @@ function buildLicenseToken({ hwid, expirySpec, privateKeyPem }) {
     hwid: boundHwid,
     issued,
     expiry: resolveExpiry(expirySpec),
+    type: licenseType,
   };
 
   const payloadBytes = canonicalJson(payload);
@@ -360,6 +390,7 @@ function inspectLicense({ token, publicKeyPem, now = new Date() }) {
     product: payload.product,
     schema: payload.schema,
     hwid: payload.hwid,
+    type: payload.type || 'pro',
     issued: payload.issued,
     expiry: payload.expiry,
   };

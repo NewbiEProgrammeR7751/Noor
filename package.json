@@ -9,8 +9,12 @@
     "dev:client": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 NOOR_EDITION=client electron .\"",
     "build": "vite build",
     "start": "electron .",
+    "build:demo": "cross-env BUILD_TYPE=demo vite build",
+    "build:pro": "cross-env BUILD_TYPE=pro vite build",
     "dist:admin": "npm run build && node scripts/prep-build.js admin && electron-builder --win --config electron-builder.admin.js",
     "dist:client": "npm run build && node scripts/prep-build.js client && electron-builder --win --config electron-builder.client.js",
+    "dist:demo": "npm run build:demo && node scripts/prep-build.js client demo && electron-builder --win --config electron-builder.client.js",
+    "dist:pro": "npm run build:pro && node scripts/prep-build.js client pro && electron-builder --win --config electron-builder.client.js",
     "dist:all": "npm run dist:admin && npm run dist:client"
   },
   "dependencies": {
