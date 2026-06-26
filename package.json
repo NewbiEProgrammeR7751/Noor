@@ -1,0 +1,44 @@
+{
+  "name": "noor-electron",
+  "version": "1.3.0",
+  "description": "Noor — offline local file search + organizer with SQLite index and vendor licensing (R2Tech)",
+  "main": "electron/main.js",
+  "scripts": {
+    "postinstall": "electron-rebuild -f -w better-sqlite3",
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 NOOR_EDITION=admin electron .\"",
+    "dev:client": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 NOOR_EDITION=client electron .\"",
+    "build": "vite build",
+    "start": "electron .",
+    "dist:admin": "npm run build && node scripts/prep-build.js admin && electron-builder --win --config electron-builder.admin.js",
+    "dist:client": "npm run build && node scripts/prep-build.js client && electron-builder --win --config electron-builder.client.js",
+    "dist:all": "npm run dist:admin && npm run dist:client"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "better-sqlite3": "^11.3.0",
+    "chokidar": "^3.6.0",
+    "framer-motion": "^11.3.0",
+    "lucide-react": "^0.383.0",
+    "mammoth": "^1.8.0",
+    "pdfjs-dist": "^4.2.67",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.12.7",
+    "tesseract.js": "^5.1.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.6.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.19",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "playwright-core": "^1.61.1",
+    "postcss": "^8.4.38",
+    "tailwindcss": "^3.4.4",
+    "vite": "^5.3.1",
+    "wait-on": "^7.2.0"
+  }
+}
